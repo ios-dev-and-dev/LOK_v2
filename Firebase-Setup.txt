@@ -1,0 +1,20 @@
+Firebase Cloud 設定（沿用既有專案，不建立新專案）
+
+Firebase Project ID: app-pig365-lokapp
+Realtime Database: https://app-pig365-lokapp-default-rtdb.firebaseio.com
+
+將原本對應兩個 iOS App 的 plist 放到：
+- LOK/GoogleService-Info.plist
+- LOKAdmin/GoogleService-Info.plist
+
+CloudService 使用 Firebase Authentication 與 Realtime Database。請使用已存在的雙人 Firebase Auth 帳號；本包不建立帳號、不包含密碼。
+
+資料節點：
+- announcements
+- settings/betaInstallURL
+- discussions
+- messages
+- points/balances/{uid}
+- points/ledger/{entryID}
+
+重要：不要設定 .read/.write = true。請先備份並檢查現有 RTDB Rules，再依雙人 UID 和管理員 UID 設定最小權限。此包不會自動部署或覆寫 Rules。

@@ -1,0 +1,48 @@
+name: LOK_V2
+options:
+  bundleIdPrefix: app.pig365
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: 11.0.0
+targets:
+  LOK:
+    type: application
+    platform: iOS
+    sources:
+      - path: LOK
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pig365.LOK
+        INFOPLIST_KEY_CFBundleDisplayName: LOK
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "用於選擇並保存雙人回憶照片。"
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "用於聲音視覺實驗室。"
+        SWIFT_VERSION: 5.9
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: Firebase
+        product: FirebaseDatabase
+      - package: Firebase
+        product: FirebaseAuth
+  LOKAdmin:
+    type: application
+    platform: iOS
+    sources:
+      - path: LOKAdmin
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pig365.LOKadmin
+        INFOPLIST_KEY_CFBundleDisplayName: LOKAdmin
+        SWIFT_VERSION: 5.9
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: Firebase
+        product: FirebaseDatabase
+      - package: Firebase
+        product: FirebaseAuth
