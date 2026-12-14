@@ -1,13 +1,17 @@
+
 name: LOK_V2
+
 options:
   bundleIdPrefix: app.pig365
   deploymentTarget:
     iOS: "27.2"
   createIntermediateGroups: true
+
 packages:
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk
     from: 11.0.0
+
 targets:
   LOK:
     type: application
@@ -17,6 +21,7 @@ targets:
       - path: Shared
     settings:
       base:
+        GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: app.pig365.LOK
         INFOPLIST_KEY_CFBundleDisplayName: LOK
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -29,6 +34,7 @@ targets:
         product: FirebaseDatabase
       - package: Firebase
         product: FirebaseAuth
+
   LOKAdmin:
     type: application
     platform: iOS
@@ -37,6 +43,7 @@ targets:
       - path: Shared
     settings:
       base:
+        GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: app.pig365.LOKadmin
         INFOPLIST_KEY_CFBundleDisplayName: LOKAdmin
         SWIFT_VERSION: 5.9
