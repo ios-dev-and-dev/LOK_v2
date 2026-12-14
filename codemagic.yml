@@ -1,0 +1,133 @@
+
+workflows:
+  lok-ios-build:
+    name: LOK iOS IPA ZIP Only
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: latest
+
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode Project
+        script: |
+          set -e
+          xcodegen generate
+          test -d LOK.xcodeproj
+
+      - name: Resolve Swift Packages
+        script: |
+          set -e
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project LOK.xcodeproj
+
+      - name: Build LOK Frontend
+        script: |
+          set -e
+          xcodebuild \
+            -project LOK.xcodeproj \
+            -scheme LOK \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/LOK \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Build LOKAdmin Backend
+        script: |
+          set -e
+          xcodebuild \
+            -project LOK.xcodeproj \
+            -scheme LOKAdmin \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/LOKAdmin \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Verify Both Apps
+        script: |
+          set -e
+
+          FRONTEND="build/LOK/Build/Products/Release-iphoneos/LOK.app"
+          ADMIN="build/LOKAdmin/Build/Products/Release-iphoneos/LOKAdmin.app"
+
+          test -d "$FRONTEND"
+          test -d "$ADMIN"
+
+          FRONTEND_ID=$(/usr/libexec/PlistBuddy \
+            -c "Print :CFBundleIdentifier" \
+            "$FRONTEND/Info.plist")
+
+          ADMIN_ID=$(/usr/libexec/PlistBuddy \
+            -c "Print :CFBundleIdentifier" \
+            "$ADMIN/Info.plist")
+
+          echo "Frontend Bundle ID: $FRONTEND_ID"
+          echo "Admin Bundle ID: $ADMIN_ID"
+
+          test "$FRONTEND_ID" = "app.pig365.LOK"
+          test "$ADMIN_ID" = "app.pig365.LOKadmin"
+
+          echo "Both apps verified successfully."
+
+      - name: Package Two IPA ZIP Files
+        script: |
+          set -e
+
+          mkdir -p artifacts
+          mkdir -p package/LOK/Payload
+          mkdir -p package/LOKAdmin/Payload
+
+          FRONTEND="build/LOK/Build/Products/Release-iphoneos/LOK.app"
+          ADMIN="build/LOKAdmin/Build/Products/Release-iphoneos/LOKAdmin.app"
+
+          test -d "$FRONTEND"
+          test -d "$ADMIN"
+
+          # Build the LOK IPA
+          ditto "$FRONTEND" package/LOK/Payload/LOK.app
+
+          (
+            cd package/LOK
+            zip -qr ../../artifacts/LOK.ipa Payload
+          )
+
+          # Build the LOKAdmin IPA
+          ditto "$ADMIN" package/LOKAdmin/Payload/LOKAdmin.app
+
+          (
+            cd package/LOKAdmin
+            zip -qr ../../artifacts/LOKAdmin.ipa Payload
+          )
+
+          # Verify the IPA files
+          unzip -Z1 artifacts/LOK.ipa \
+            | grep -q '^Payload/LOK.app/Info.plist$'
+
+          unzip -Z1 artifacts/LOKAdmin.ipa \
+            | grep -q '^Payload/LOKAdmin.app/Info.plist$'
+
+          # Wrap each IPA in a ZIP file
+          zip -q artifacts/LOK.ipa.zip artifacts/LOK.ipa
+          zip -q artifacts/LOKAdmin.ipa.zip artifacts/LOKAdmin.ipa
+
+          # Verify the outer ZIP files
+          unzip -t artifacts/LOK.ipa.zip
+          unzip -t artifacts/LOKAdmin.ipa.zip
+
+          echo "IPA ZIP files created successfully:"
+          ls -lh artifacts/LOK.ipa.zip artifacts/LOKAdmin.ipa.zip
+
+    artifacts:
+      - artifacts/LOK.ipa.zip
+      - artifacts/LOKAdmin.ipa.zip
