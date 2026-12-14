@@ -2,7 +2,7 @@ name: LOK_V2
 options:
   bundleIdPrefix: app.pig365
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "27.2"
   createIntermediateGroups: true
 packages:
   Firebase:
