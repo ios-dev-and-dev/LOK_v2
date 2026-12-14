@@ -21,20 +21,20 @@ workflows:
         script: |
           set -e
           xcodegen generate
-          test -d LOK.xcodeproj
+          test -d LOK_V2.xcodeproj
 
       - name: Resolve Swift Packages
         script: |
           set -e
           xcodebuild \
             -resolvePackageDependencies \
-            -project LOK.xcodeproj
+            -project LOK_V2.xcodeproj
 
       - name: Build LOK Frontend
         script: |
           set -e
           xcodebuild \
-            -project LOK.xcodeproj \
+            -project LOK_V2.xcodeproj \
             -scheme LOK \
             -configuration Release \
             -sdk iphoneos \
@@ -46,7 +46,7 @@ workflows:
         script: |
           set -e
           xcodebuild \
-            -project LOK.xcodeproj \
+            -project LOK_V2.xcodeproj \
             -scheme LOKAdmin \
             -configuration Release \
             -sdk iphoneos \
@@ -94,7 +94,6 @@ workflows:
           test -d "$FRONTEND"
           test -d "$ADMIN"
 
-          # Build the LOK IPA
           ditto "$FRONTEND" package/LOK/Payload/LOK.app
 
           (
@@ -102,7 +101,6 @@ workflows:
             zip -qr ../../artifacts/LOK.ipa Payload
           )
 
-          # Build the LOKAdmin IPA
           ditto "$ADMIN" package/LOKAdmin/Payload/LOKAdmin.app
 
           (
@@ -110,18 +108,15 @@ workflows:
             zip -qr ../../artifacts/LOKAdmin.ipa Payload
           )
 
-          # Verify the IPA files
           unzip -Z1 artifacts/LOK.ipa \
             | grep -q '^Payload/LOK.app/Info.plist$'
 
           unzip -Z1 artifacts/LOKAdmin.ipa \
             | grep -q '^Payload/LOKAdmin.app/Info.plist$'
 
-          # Wrap each IPA in a ZIP file
           zip -q artifacts/LOK.ipa.zip artifacts/LOK.ipa
           zip -q artifacts/LOKAdmin.ipa.zip artifacts/LOKAdmin.ipa
 
-          # Verify the outer ZIP files
           unzip -t artifacts/LOK.ipa.zip
           unzip -t artifacts/LOKAdmin.ipa.zip
 
