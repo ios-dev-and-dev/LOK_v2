@@ -2,10 +2,6 @@
 import SwiftUI
 
 struct AdminHomeView: View {
-    @State private var renewalURL = ""
-    @State private var publishedURL = ""
-    @State private var statusMessage = ""
-
     var body: some View {
         NavigationStack {
             List {
@@ -19,64 +15,16 @@ struct AdminHomeView: View {
                         "系統設定",
                         destination: AdminSettingsView()
                     )
-                }
 
-                Section("續簽連結管理") {
-                    TextField(
-                        "輸入續簽安裝網址",
-                        text: $renewalURL
+                    NavigationLink(
+                        "續簽連結管理",
+                        destination: AdminRenewalView()
                     )
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-
-                    Button("發布續簽連結") {
-                        guard
-                            let url = URL(string: renewalURL),
-                            url.scheme == "https",
-                            url.host != nil
-                        else {
-                            statusMessage = "請輸入有效的 HTTPS 網址。"
-                            return
-                        }
-
-                        publishedURL = renewalURL
-                        statusMessage = "網址已暫存在本畫面，尚未發布至 Firebase。"
-                    }
-
-                    if !publishedURL.isEmpty {
-                        Text("目前輸入的網址：")
-                            .font(.caption)
-
-                        Text(publishedURL)
-                            .font(.footnote)
-                            .textSelection(.enabled)
-
-                        Button("撤下連結", role: .destructive) {
-                            publishedURL = ""
-                            renewalURL = ""
-                            statusMessage = "本畫面已清除網址，尚未同步 Firebase。"
-                        }
-                    }
-
-                    if !statusMessage.isEmpty {
-                        Text(statusMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Section("版本資訊") {
-                    HStack {
-                        Text("目前版本")
-                        Spacer()
-                        Text("v2.0.1#bug")
-                            .foregroundStyle(.secondary)
-                    }
                 }
 
                 Section {
                     Text(
-                        "管理員操作需由既有 Firebase 身份與 RTDB Rules 驗證。此包不建立公開寫入權限。"
+                        "管理員操作仍須由 Firebase 身份與 RTDB Rules 驗證。"
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -87,16 +35,20 @@ struct AdminHomeView: View {
     }
 }
 
+// MARK: - Announcement Management
+
 struct AdminAnnouncementsView: View {
     var body: some View {
         PlaceholderScreen(
             title: "公告管理",
             symbol: "megaphone",
-            detail: "管理介面骨架已建立。寫入功能須接上既有管理員身份與安全規則。"
+            detail: "管理介面骨架已建立。公告寫入功能仍須接上管理員身份與安全規則。"
         )
         .navigationTitle("公告管理")
     }
 }
+
+// MARK: - System Settings
 
 struct AdminSettingsView: View {
     var body: some View {
@@ -115,6 +67,146 @@ struct AdminSettingsView: View {
         .navigationTitle("系統設定")
     }
 }
+
+// MARK: - Renewal URL Management
+
+struct AdminRenewalView: View {
+    @StateObject private var cloud = FirebaseService.shared
+
+    @State private var renewalURLText = ""
+
+    @State private var showAlert = false
+
+    @State private var alertMessage = ""
+
+    var body: some View {
+        Form {
+            Section("發布續簽網址") {
+                TextField(
+                    "輸入 HTTPS 續簽網址",
+                    text: $renewalURLText
+                )
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
+                Button {
+                    publishURL()
+                } label: {
+                    if cloud.isPublishingRenewal {
+                        ProgressView()
+                    } else {
+                        Label(
+                            "發布／更新續簽網址",
+                            systemImage: "arrow.up.circle"
+                        )
+                    }
+                }
+                .disabled(
+                    cloud.isPublishingRenewal ||
+                    renewalURLText.trimmingCharacters(
+                        in: .whitespacesAndNewlines
+                    ).isEmpty
+                )
+            }
+
+            Section("目前發布狀態") {
+                HStack {
+                    Text("狀態")
+
+                    Spacer()
+
+                    Text(
+                        cloud.renewalEnabled
+                        ? "已發布"
+                        : "未發布"
+                    )
+                    .foregroundStyle(
+                        cloud.renewalEnabled ? .green : .secondary
+                    )
+                }
+
+                if let url = cloud.renewalURL {
+                    LabeledContent(
+                        "目前網址",
+                        value: url.absoluteString
+                    )
+                    .textSelection(.enabled)
+                } else {
+                    Text("目前沒有有效的續簽網址")
+                        .foregroundStyle(.secondary)
+                }
+
+                Text(cloud.renewalMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                Button(
+                    "重新讀取雲端狀態",
+                    systemImage: "arrow.clockwise"
+                ) {
+                    cloud.loadRenewalURL()
+                }
+            }
+
+            Section("撤下續簽網址") {
+                Button(
+                    role: .destructive
+                ) {
+                    withdrawURL()
+                } label: {
+                    Label(
+                        "撤下目前續簽網址",
+                        systemImage: "xmark.circle"
+                    )
+                }
+                .disabled(cloud.isPublishingRenewal)
+
+                Text(
+                    "撤下後，前台將不再顯示續簽網址。"
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("續簽連結管理")
+        .task {
+            cloud.loadRenewalURL()
+        }
+        .alert(
+            "續簽連結管理",
+            isPresented: $showAlert
+        ) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(alertMessage)
+        }
+    }
+
+    private func publishURL() {
+        cloud.publishRenewalURL(renewalURLText) {
+            success, message in
+
+            alertMessage = message
+            showAlert = true
+
+            if success {
+                renewalURLText = ""
+            }
+        }
+    }
+
+    private func withdrawURL() {
+        cloud.withdrawRenewalURL {
+            success, message in
+
+            alertMessage = message
+            showAlert = true
+        }
+    }
+}
+
+// MARK: - Placeholder
 
 struct AdminPlaceholder: View {
     let title: String
@@ -148,6 +240,9 @@ struct PlaceholderScreen: View {
                 .foregroundStyle(.secondary)
         }
         .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(
+            maxWidth: .infinity,
+            maxHeight: .infinity
+        )
     }
 }

@@ -4,15 +4,23 @@ import UIKit
 
 struct HomeView: View {
     @StateObject private var cloud = FirebaseService.shared
-    @AppStorage("LOK_TermsAccepted") private var termsAccepted = false
-    @State private var showTerms = false
+
+    @AppStorage("LOK_TermsAccepted")
+    private var termsAccepted = false
 
     var body: some View {
         NavigationStack {
             List {
                 Section("家庭中心") {
-                    NavigationLink("公告", destination: AnnouncementsView())
-                    NavigationLink("使用條款", destination: TermsView())
+                    NavigationLink(
+                        "公告",
+                        destination: AnnouncementsView()
+                    )
+
+                    NavigationLink(
+                        "七天使用條款",
+                        destination: TermsView()
+                    )
 
                     Button("Beta 更新項目") {
                         cloud.loadBetaInstallURL()
@@ -20,31 +28,38 @@ struct HomeView: View {
                 }
 
                 Section("續簽服務") {
-                    if termsAccepted {
-                        Button("查看續簽資訊") {
-                            showTerms = true
-                        }
-                    } else {
-                        Button("閱讀七天使用條款") {
-                            showTerms = true
-                        }
-                    }
+                    if !termsAccepted {
+                        NavigationLink(
+                            "閱讀並同意七天使用條款",
+                            destination: TermsView()
+                        )
 
-                    Text(
-                        termsAccepted
-                        ? "已同意使用條款。續簽連結以管理員發布內容為準。"
-                        : "請先閱讀並同意七天使用條款。"
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                }
-
-                Section("版本資訊") {
-                    HStack {
-                        Text("目前版本")
-                        Spacer()
-                        Text("v2.0.1#bug")
+                        Text("同意條款後，才能查看管理員發布的續簽連結。")
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
+
+                    } else {
+                        Button("重新讀取續簽資訊") {
+                            cloud.loadRenewalURL()
+                        }
+
+                        if cloud.renewalEnabled,
+                           let url = cloud.renewalURL {
+
+                            Link(
+                                destination: url
+                            ) {
+                                Label(
+                                    "前往續簽安裝",
+                                    systemImage: "arrow.down.circle"
+                                )
+                            }
+
+                        } else {
+                            Text(cloud.renewalMessage)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
 
@@ -58,73 +73,29 @@ struct HomeView: View {
             .task {
                 cloud.loadAnnouncements()
                 cloud.loadBetaInstallURL()
+
+                if termsAccepted {
+                    cloud.loadRenewalURL()
+                }
             }
-            .onChange(of: cloud.betaInstallURL) { url in
+            .onChange(of: termsAccepted) { _, accepted in
+                if accepted {
+                    cloud.loadRenewalURL()
+                } else {
+                    cloud.renewalURL = nil
+                    cloud.renewalEnabled = false
+                }
+            }
+            .onChange(of: cloud.betaInstallURL) { _, url in
                 if let url {
                     UIApplication.shared.open(url)
                 }
             }
-            .sheet(isPresented: $showTerms) {
-                SevenDayTermsView(
-                    termsAccepted: $termsAccepted
-                )
-            }
-            .sheet(isPresented: Binding(
-                get: { !termsAccepted },
-                set: { _ in }
-            )) {
-                SevenDayTermsView(
-                    termsAccepted: $termsAccepted
-                )
-            }
         }
     }
 }
 
-struct SevenDayTermsView: View {
-    @Binding var termsAccepted: Bool
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("LOK 七天使用條款")
-                        .font(.title.bold())
-
-                    Text("""
-                    本 App 使用 Apple 免費簽署方式安裝時，
-                    可能受到簽署有效期限限制，通常為 7 天。
-
-                    1. 簽署到期後，App 可能無法正常開啟。
-                    2. 使用者可能需要重新簽署及安裝。
-                    3. 續簽連結由 LOKAdmin 管理員發布。
-                    4. 只有同意本條款的使用者才可取得續簽服務。
-                    5. 不同意條款者不提供續簽連結。
-
-                    本條款不代表 App 能自行延長 Apple 的簽署期限。
-                    """)
-
-                    Button("同意條款") {
-                        termsAccepted = true
-                        dismiss()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity)
-
-                    Button("不同意") {
-                        termsAccepted = false
-                        dismiss()
-                    }
-                    .foregroundStyle(.red)
-                    .frame(maxWidth: .infinity)
-                }
-                .padding()
-            }
-            .navigationTitle("七天條款")
-        }
-    }
-}
+// MARK: - Announcements
 
 struct AnnouncementsView: View {
     @StateObject private var cloud = FirebaseService.shared
@@ -139,35 +110,91 @@ struct AnnouncementsView: View {
 
                 if item.timestamp > 0 {
                     Text(
-                        Date(timeIntervalSince1970: item.timestamp),
+                        Date(
+                            timeIntervalSince1970: item.timestamp
+                        ),
                         style: .date
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
             }
+            .padding(.vertical, 4)
         }
         .navigationTitle("公告")
+        .task {
+            cloud.loadAnnouncements()
+        }
     }
 }
 
+// MARK: - Seven-Day Terms
+
 struct TermsView: View {
+    @AppStorage("LOK_TermsAccepted")
+    private var termsAccepted = false
+
+    @Environment(\.dismiss)
+    private var dismiss
+
     var body: some View {
         ScrollView {
-            Text("""
-            LOK 使用說明與條款
+            VStack(alignment: .leading, spacing: 18) {
+                Text("LOK 七天使用條款")
+                    .font(.title.bold())
 
-            本 App 僅供指定家庭成員使用。
-            請勿分享登入資訊，並尊重雙方隱私。
-            雲端功能依既有 Firebase 權限設定提供。
-            使用前請確認重要資料已同步。
+                Text("""
+                使用 LOK 前，請先閱讀以下條款。
 
-            免費簽署版本可能受到七天簽署期限限制。
-            續簽連結由管理員發布。
-            """)
-            .frame(maxWidth: .infinity, alignment: .leading)
+                1. LOK 的免費簽署版本可能受到 Apple 免費開發簽署期限限制。
+
+                2. 免費簽署的 App 通常需要在簽署期限到期後重新簽署及安裝。
+
+                3. 續簽安裝網址由 LOKAdmin 管理員發布、更新或撤下。
+
+                4. 同意本條款後，LOK 才會在畫面中顯示目前可用的續簽網址。
+
+                5. 不同意本條款，將不會在 LOK 畫面提供續簽網址。
+
+                6. 續簽網址可能因管理員撤下或更新而失效。
+
+                7. 本條款同意紀錄目前儲存在本機裝置。
+                """)
+                .fixedSize(horizontal: false, vertical: true)
+
+                if termsAccepted {
+                    Label(
+                        "你已同意七天使用條款",
+                        systemImage: "checkmark.circle.fill"
+                    )
+                    .foregroundStyle(.green)
+
+                    Button("取消同意") {
+                        termsAccepted = false
+                        dismiss()
+                    }
+                    .foregroundStyle(.red)
+
+                } else {
+                    Button {
+                        termsAccepted = true
+                        dismiss()
+                    } label: {
+                        Text("我已閱讀並同意")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+
+                Text("不同意條款即可返回，不會提供續簽網址。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             .padding()
         }
         .navigationTitle("使用條款")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
