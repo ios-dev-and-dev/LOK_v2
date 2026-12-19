@@ -1,18 +1,29 @@
 workflows:
-  lok-unsigned-build:
-    name: LOK Unsigned IPA ZIP Build
+  lok-ios-build:
+    name: LOK Unsigned IPA ZIP Only
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
       xcode: latest
-      vars:
-        LOK_BUNDLE_ID: "app.pig365.LOK"
-        ADMIN_BUNDLE_ID: "app.pig365.LOKadmin"
     scripts:
-      - name: Locate Xcode projects
+      - name: Install XcodeGen
         script: |
           set -e
-          find . -maxdepth 5 \( -name "*.xcodeproj" -o -name "*.xcworkspace" \)
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+      - name: Generate Xcode Project
+        script: |
+          set -e
+          xcodegen generate
+          test -d LOK.xcodeproj
+      - name: Resolve Swift Packages
+        script: |
+          set -e
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project LOK.xcodeproj
       - name: Build LOK
         script: |
           set -e
@@ -21,57 +32,66 @@ workflows:
             -scheme LOK \
             -configuration Release \
             -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
             -derivedDataPath build/LOK \
-            PRODUCT_BUNDLE_IDENTIFIER="$LOK_BUNDLE_ID" \
+            PRODUCT_BUNDLE_IDENTIFIER=app.pig365.LOK \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_IDENTITY="" \
+            CODE_SIGN_IDENTITY="" \
             build
       - name: Build LOKAdmin
         script: |
           set -e
           xcodebuild \
-            -project LOKAdmin.xcodeproj \
+            -project LOK.xcodeproj \
             -scheme LOKAdmin \
             -configuration Release \
             -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
             -derivedDataPath build/LOKAdmin \
-            PRODUCT_BUNDLE_IDENTIFIER="$ADMIN_BUNDLE_ID" \
+            PRODUCT_BUNDLE_IDENTIFIER=app.pig365.LOKadmin \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_IDENTITY="" \
+            CODE_SIGN_IDENTITY="" \
             build
-      - name: Package and verify IPA ZIP files
+      - name: Verify Bundle IDs
         script: |
           set -e
-          mkdir -p artifacts/LOK/Payload
-          mkdir -p artifacts/LOKAdmin/Payload
-          cp -R build/LOK/Build/Products/Release-iphoneos/LOK.app \
-            artifacts/LOK/Payload/
-          cp -R build/LOKAdmin/Build/Products/Release-iphoneos/LOKAdmin.app \
-            artifacts/LOKAdmin/Payload/
-          unzip -p artifacts/LOK/Payload/../LOK.ipa \
-            Payload/LOK.app/Info.plist >/dev/null 2>&1 || true
-          cd artifacts/LOK
-          zip -qry ../LOK-unsigned.ipa.zip Payload
-          cd ../LOKAdmin
-          zip -qry ../LOKAdmin-unsigned.ipa.zip Payload
-          cd ..
-          mkdir -p /tmp/lok-check /tmp/admin-check
-          unzip -q LOK-unsigned.ipa.zip -d /tmp/lok-check
-          unzip -q LOKAdmin-unsigned.ipa.zip -d /tmp/admin-check
-          LOK_ID=$(/usr/libexec/PlistBuddy -c \
-            "Print :CFBundleIdentifier" \
-            /tmp/lok-check/Payload/LOK.app/Info.plist)
-          ADMIN_ID=$(/usr/libexec/PlistBuddy -c \
-            "Print :CFBundleIdentifier" \
-            /tmp/admin-check/Payload/LOKAdmin.app/Info.plist)
-          echo "LOK Bundle ID: $LOK_ID"
-          echo "LOKAdmin Bundle ID: $ADMIN_ID"
-          test "$LOK_ID" = "$LOK_BUNDLE_ID"
-          test "$ADMIN_ID" = "$ADMIN_BUNDLE_ID"
-          echo "Both Bundle IDs verified."
+          FRONTEND="build/LOK/Build/Products/Release-iphoneos/LOK.app"
+          ADMIN="build/LOKAdmin/Build/Products/Release-iphoneos/LOKAdmin.app"
+          test -d "$FRONTEND"
+          test -d "$ADMIN"
+          FRONTEND_ID=$(/usr/libexec/PlistBuddy \
+            -c "Print :CFBundleIdentifier" "$FRONTEND/Info.plist")
+          ADMIN_ID=$(/usr/libexec/PlistBuddy \
+            -c "Print :CFBundleIdentifier" "$ADMIN/Info.plist")
+          echo "LOK: $FRONTEND_ID"
+          echo "LOKAdmin: $ADMIN_ID"
+          test "$FRONTEND_ID" = "app.pig365.LOK"
+          test "$ADMIN_ID" = "app.pig365.LOKadmin"
+      - name: Package IPA ZIP Files
+        script: |
+          set -e
+          mkdir -p artifacts
+          mkdir -p package/LOK/Payload
+          mkdir -p package/LOKAdmin/Payload
+          ditto \
+            build/LOK/Build/Products/Release-iphoneos/LOK.app \
+            package/LOK/Payload/LOK.app
+          ditto \
+            build/LOKAdmin/Build/Products/Release-iphoneos/LOKAdmin.app \
+            package/LOKAdmin/Payload/LOKAdmin.app
+          (
+            cd package/LOK
+            zip -qry ../../artifacts/LOK.ipa Payload
+          )
+          (
+            cd package/LOKAdmin
+            zip -qry ../../artifacts/LOKAdmin.ipa Payload
+          )
+          zip -q artifacts/LOK.ipa.zip artifacts/LOK.ipa
+          zip -q artifacts/LOKAdmin.ipa.zip artifacts/LOKAdmin.ipa
+          unzip -t artifacts/LOK.ipa.zip
+          unzip -t artifacts/LOKAdmin.ipa.zip
+          ls -lh artifacts/*.ipa.zip
     artifacts:
-      - artifacts/*.ipa.zip
+      - artifacts/LOK.ipa.zip
+      - artifacts/LOKAdmin.ipa.zip
