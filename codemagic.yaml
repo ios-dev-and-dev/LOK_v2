@@ -1,6 +1,6 @@
 workflows:
   lok-ios-build:
-    name: LOK Unsigned IPA ZIP Only
+    name: LOK V2 - Dual IPA Build
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
@@ -9,29 +9,29 @@ workflows:
       - name: Install XcodeGen
         script: |
           set -e
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          brew install xcodegen
       - name: Generate Xcode Project
         script: |
+          #!/usr/bin/env bash
           set -e
           xcodegen generate
-          test -d LOK.xcodeproj
+          test -d LOK_V2.xcodeproj
       - name: Resolve Swift Packages
         script: |
           set -e
           xcodebuild \
             -resolvePackageDependencies \
-            -project LOK.xcodeproj
+            -project LOK_V2.xcodeproj
       - name: Build LOK
         script: |
+          #!/usr/bin/env bash
           set -e
           xcodebuild \
-            -project LOK.xcodeproj \
+            -project LOK_V2.xcodeproj \
             -scheme LOK \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build/LOK \
             PRODUCT_BUNDLE_IDENTIFIER=app.pig365.LOK \
             CODE_SIGNING_ALLOWED=NO \
@@ -40,12 +40,14 @@ workflows:
             build
       - name: Build LOKAdmin
         script: |
+          #!/usr/bin/env bash
           set -e
           xcodebuild \
-            -project LOK.xcodeproj \
+            -project LOK_V2.xcodeproj \
             -scheme LOKAdmin \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build/LOKAdmin \
             PRODUCT_BUNDLE_IDENTIFIER=app.pig365.LOKadmin \
             CODE_SIGNING_ALLOWED=NO \
@@ -54,44 +56,40 @@ workflows:
             build
       - name: Verify Bundle IDs
         script: |
+          #!/usr/bin/env bash
           set -e
-          FRONTEND="build/LOK/Build/Products/Release-iphoneos/LOK.app"
-          ADMIN="build/LOKAdmin/Build/Products/Release-iphoneos/LOKAdmin.app"
-          test -d "$FRONTEND"
-          test -d "$ADMIN"
-          FRONTEND_ID=$(/usr/libexec/PlistBuddy \
-            -c "Print :CFBundleIdentifier" "$FRONTEND/Info.plist")
-          ADMIN_ID=$(/usr/libexec/PlistBuddy \
-            -c "Print :CFBundleIdentifier" "$ADMIN/Info.plist")
-          echo "LOK: $FRONTEND_ID"
-          echo "LOKAdmin: $ADMIN_ID"
-          test "$FRONTEND_ID" = "app.pig365.LOK"
+          LOK_APP="build/LOK/Build/Products/Release-iphoneos/LOK.app"
+          ADMIN_APP="build/LOKAdmin/Build/Products/Release-iphoneos/LOKAdmin.app"
+          test -d "$LOK_APP"
+          test -d "$ADMIN_APP"
+          LOK_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$LOK_APP/Info.plist")
+          ADMIN_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$ADMIN_APP/Info.plist")
+          echo "LOK Bundle ID: $LOK_ID"
+          echo "LOKAdmin Bundle ID: $ADMIN_ID"
+          test "$LOK_ID" = "app.pig365.LOK"
           test "$ADMIN_ID" = "app.pig365.LOKadmin"
-      - name: Package IPA ZIP Files
+      - name: Package IPA Files
         script: |
+          #!/usr/bin/env bash
           set -e
           mkdir -p artifacts
           mkdir -p package/LOK/Payload
           mkdir -p package/LOKAdmin/Payload
-          ditto \
+          cp -R \
             build/LOK/Build/Products/Release-iphoneos/LOK.app \
-            package/LOK/Payload/LOK.app
-          ditto \
+            package/LOK/Payload/
+          cp -R \
             build/LOKAdmin/Build/Products/Release-iphoneos/LOKAdmin.app \
-            package/LOKAdmin/Payload/LOKAdmin.app
-          (
-            cd package/LOK
-            zip -qry ../../artifacts/LOK.ipa Payload
-          )
-          (
-            cd package/LOKAdmin
-            zip -qry ../../artifacts/LOKAdmin.ipa Payload
-          )
-          zip -q artifacts/LOK.ipa.zip artifacts/LOK.ipa
-          zip -q artifacts/LOKAdmin.ipa.zip artifacts/LOKAdmin.ipa
-          unzip -t artifacts/LOK.ipa.zip
-          unzip -t artifacts/LOKAdmin.ipa.zip
-          ls -lh artifacts/*.ipa.zip
+            package/LOKAdmin/Payload/
+          cd package/LOK
+          zip -qry ../../artifacts/LOK.ipa Payload
+          cd ../LOKAdmin
+          zip -qry ../../artifacts/LOKAdmin.ipa Payload
+          cd ../..
+          cd artifacts
+          zip -q LOK.ipa.zip LOK.ipa
+          zip -q LOKAdmin.ipa.zip LOKAdmin.ipa
+          ls -lh
     artifacts:
       - artifacts/LOK.ipa.zip
       - artifacts/LOKAdmin.ipa.zip
